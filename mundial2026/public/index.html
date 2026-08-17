@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Álbum Panini Mundial 2026</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #111; color: #eee; padding: 1rem; }
+  h1 { font-size: 1.2rem; font-weight: 600; margin-bottom: 1.5rem; color: #fff; display: flex; align-items: center; gap: 12px; }
+  #save-status { font-size: 12px; font-weight: 400; color: #555; transition: color 0.3s; }
+  #save-status.guardando { color: #888; }
+  #save-status.ok { color: #4caf87; }
+  #save-status.error { color: #cf6679; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .stat { background: #1e1e1e; border: 1px solid #333; border-radius: 8px; padding: 0.75rem 1rem; text-align: center; }
+  .stat-label { font-size: 12px; color: #888; margin-bottom: 4px; }
+  .stat-value { font-size: 22px; font-weight: 600; color: #fff; }
+
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1.5rem; align-items: center; }
+  .controls button { padding: 6px 12px; background: #1e1e1e; border: 1px solid #444; border-radius: 6px; color: #ccc; font-size: 13px; cursor: pointer; }
+  .controls button:hover { background: #2a2a2a; }
+  .controls button.export-rep { border-color: #664d1a; color: #c8963a; }
+  .controls button.export-rep:hover { background: #2a1e08; }
+  .controls button.export-falt { border-color: #2d5a8a; color: #5aabdf; }
+  .controls button.export-falt:hover { background: #0d1e30; }
+  .sep { width: 1px; background: #333; height: 20px; margin: 0 2px; }
+  .controls .hint { font-size: 12px; color: #555; margin-left: 4px; }
+
+  .loading { text-align: center; padding: 3rem; color: #555; font-size: 14px; }
+
+  .grupo-label { font-size: 12px; font-weight: 600; color: #666; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 8px; margin-top: 1.5rem; }
+  .grupo-label:first-of-type { margin-top: 0; }
+
+  .grupo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 0.5rem; }
+
+  .equipo-card { background: #1a1a1a; border: 1px solid #333; border-radius: 8px; overflow: hidden; transition: border-color 0.2s; }
+  .equipo-card.completo { border-color: #2a6a4a; background: #152215; }
+
+  .equipo-header { padding: 10px 12px; cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: flex-start; }
+  .equipo-header:hover { background: rgba(255,255,255,0.04); }
+
+  .equipo-cod { font-size: 11px; color: #666; font-weight: 500; }
+  .equipo-nombre { font-size: 13px; font-weight: 500; color: #ddd; margin-top: 1px; }
+  .equipo-progreso { font-size: 12px; margin-top: 3px; color: #888; }
+  .equipo-progreso.ok { color: #4caf87; }
+  .equipo-rep { color: #c8963a; margin-left: 4px; }
+  .chevron { font-size: 10px; color: #555; margin-top: 2px; flex-shrink: 0; }
+
+  .figuritas-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 8px; border-top: 1px solid #2a2a2a; background: #141414; }
+
+  .fig-btn { background: #222; border: 1px solid #333; border-radius: 4px; padding: 5px 2px; font-size: 10px; font-weight: 500; color: #666; cursor: pointer; text-align: center; line-height: 1.3; user-select: none; transition: background 0.1s; }
+  .fig-btn:hover { background: #2a2a2a; }
+  .fig-btn.tengo { background: #1a3d2a; border-color: #2d6644; color: #5dba8a; }
+  .fig-btn.repetida { background: #3a2a0a; border-color: #664d1a; color: #c8963a; }
+</style>
+</head>
+<body>
+
+<h1>Álbum Panini Mundial 2026 <span id="save-status"></span></h1>
+
+<div class="stats">
+  <div class="stat"><div class="stat-label">Total</div><div class="stat-value" id="s-total">—</div></div>
+  <div class="stat"><div class="stat-label">Únicas</div><div class="stat-value" id="s-unicas">—</div></div>
+  <div class="stat"><div class="stat-label">Duplicadas</div><div class="stat-value" id="s-duplicadas">—</div></div>
+  <div class="stat"><div class="stat-label">% álbum</div><div class="stat-value" id="s-pct">—</div></div>
+</div>
+
+<div class="controls">
+  <button class="export-rep" onclick="descargarRepetidas()">⬇ Repetidas</button>
+  <button class="export-falt" onclick="descargarFaltantes()">⬇ Faltantes</button>
+  <div class="sep"></div>
+  <button onclick="limpiar()">Limpiar todo</button>
+  <span class="hint">Click = sumar · Click derecho = quitar</span>
+</div>
+
+<div id="contenedor"><div class="loading">Cargando...</div></div>
+
+<script>
+const TOTAL = 980;
+
+const GRUPOS = [
+  { nombre: 'Especiales', equipos: [{ cod:'FWC', nombre:'Mundial 2026' }] },
+  { nombre: 'Grupo A', equipos: [{cod:'MEX',nombre:'México'},{cod:'RSA',nombre:'Sudáfrica'},{cod:'KOR',nombre:'Corea del Sur'},{cod:'CZE',nombre:'Rep. Checa'}] },
+  { nombre: 'Grupo B', equipos: [{cod:'CAN',nombre:'Canadá'},{cod:'BIH',nombre:'Bosnia-Herz.'},{cod:'QAT',nombre:'Qatar'},{cod:'SUI',nombre:'Suiza'}] },
+  { nombre: 'Grupo C', equipos: [{cod:'BRA',nombre:'Brasil'},{cod:'MAR',nombre:'Marruecos'},{cod:'HAI',nombre:'Haití'},{cod:'SCO',nombre:'Escocia'}] },
+  { nombre: 'Grupo D', equipos: [{cod:'USA',nombre:'Estados Unidos'},{cod:'PAR',nombre:'Paraguay'},{cod:'AUS',nombre:'Australia'},{cod:'TUR',nombre:'Turquía'}] },
+  { nombre: 'Grupo E', equipos: [{cod:'GER',nombre:'Alemania'},{cod:'CUW',nombre:'Curazao'},{cod:'CIV',nombre:'Costa de Marfil'},{cod:'ECU',nombre:'Ecuador'}] },
+  { nombre: 'Grupo F', equipos: [{cod:'NED',nombre:'Países Bajos'},{cod:'JAP',nombre:'Japón'},{cod:'SWE',nombre:'Suecia'},{cod:'TUN',nombre:'Túnez'}] },
+  { nombre: 'Grupo G', equipos: [{cod:'BEL',nombre:'Bélgica'},{cod:'EGY',nombre:'Egipto'},{cod:'IRN',nombre:'Irán'},{cod:'NZL',nombre:'Nueva Zelanda'}] },
+  { nombre: 'Grupo H', equipos: [{cod:'ESP',nombre:'España'},{cod:'CPV',nombre:'Cabo Verde'},{cod:'KSA',nombre:'Arabia Saudita'},{cod:'URU',nombre:'Uruguay'}] },
+  { nombre: 'Grupo I', equipos: [{cod:'FRA',nombre:'Francia'},{cod:'SEN',nombre:'Senegal'},{cod:'NOR',nombre:'Noruega'},{cod:'IRQ',nombre:'Irak'}] },
+  { nombre: 'Grupo J', equipos: [{cod:'ARG',nombre:'Argentina'},{cod:'ALG',nombre:'Argelia'},{cod:'AUT',nombre:'Austria'},{cod:'JOR',nombre:'Jordania'}] },
+  { nombre: 'Grupo K', equipos: [{cod:'POR',nombre:'Portugal'},{cod:'COL',nombre:'Colombia'},{cod:'UZB',nombre:'Uzbekistán'},{cod:'COD',nombre:'RD Congo'}] },
+  { nombre: 'Grupo L', equipos: [{cod:'ENG',nombre:'Inglaterra'},{cod:'CRO',nombre:'Croacia'},{cod:'GHA',nombre:'Ghana'},{cod:'PAN',nombre:'Panamá'}] },
+];
+
+let figuritas = {};
+let expandidos = {};
+let saveTimeout = null;
+
+const statusEl = document.getElementById('save-status');
+
+function setStatus(msg, cls) {
+  statusEl.textContent = msg;
+  statusEl.className = cls;
+}
+
+async function cargar() {
+  try {
+    const res = await fetch('/api/state');
+    figuritas = await res.json();
+  } catch (e) {
+    figuritas = {};
+    setStatus('⚠ Error al cargar', 'error');
+  }
+  render();
+}
+
+function guardar() {
+  clearTimeout(saveTimeout);
+  setStatus('guardando...', 'guardando');
+  saveTimeout = setTimeout(async () => {
+    try {
+      const res = await fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(figuritas)
+      });
+      if (!res.ok) throw new Error();
+      setStatus('✓ guardado', 'ok');
+      setTimeout(() => setStatus('', ''), 2000);
+    } catch (e) {
+      setStatus('⚠ Error al guardar', 'error');
+    }
+  }, 600);
+}
+
+function key(cod, n) { return cod + '-' + String(n).padStart(2,'0'); }
+
+function sumar(cod, n) {
+  const k = key(cod, n);
+  figuritas[k] = (figuritas[k] || 0) + 1;
+  guardar();
+  renderEstats();
+  actualizarCard(cod);
+}
+
+function quitar(cod, n) {
+  const k = key(cod, n);
+  if (!figuritas[k]) return;
+  if (figuritas[k] > 1) figuritas[k]--;
+  else delete figuritas[k];
+  guardar();
+  renderEstats();
+  actualizarCard(cod);
+}
+
+function limpiar() {
+  if (confirm('¿Limpiar todo el álbum?')) {
+    figuritas = {};
+    guardar();
+    render();
+  }
+}
+
+function toggleExpand(cod) {
+  expandidos[cod] = !expandidos[cod];
+  actualizarCard(cod);
+}
+
+function contarEquipo(cod) {
+  let unicas = 0, repetidas = 0;
+  for (let i = 1; i <= 20; i++) {
+    const c = figuritas[key(cod, i)] || 0;
+    if (c >= 1) unicas++;
+    if (c > 1) repetidas += c - 1;
+  }
+  return { unicas, repetidas };
+}
+
+function renderEstats() {
+  let total = 0, unicas = 0;
+  Object.values(figuritas).forEach(v => { total += v; if (v > 0) unicas++; });
+  document.getElementById('s-total').textContent = total;
+  document.getElementById('s-unicas').textContent = unicas;
+  document.getElementById('s-duplicadas').textContent = total - unicas;
+  document.getElementById('s-pct').textContent = Math.round(unicas / TOTAL * 100) + '%';
+}
+
+function buildCard(equipo) {
+  const { cod, nombre } = equipo;
+  const { unicas, repetidas } = contarEquipo(cod);
+  const expandido = expandidos[cod];
+  const completo = unicas === 20;
+
+  const card = document.createElement('div');
+  card.className = 'equipo-card' + (completo ? ' completo' : '');
+  card.id = 'card-' + cod;
+
+  const hdr = document.createElement('div');
+  hdr.className = 'equipo-header';
+  hdr.onclick = () => toggleExpand(cod);
+
+  const info = document.createElement('div');
+  info.innerHTML =
+    `<div class="equipo-cod">${cod}</div>` +
+    `<div class="equipo-nombre">${nombre}</div>` +
+    `<div class="equipo-progreso${completo ? ' ok' : ''}">` +
+      `${unicas}/20` +
+      (repetidas > 0 ? `<span class="equipo-rep">+${repetidas} rep.</span>` : '') +
+    `</div>`;
+
+  const chv = document.createElement('div');
+  chv.className = 'chevron';
+  chv.textContent = expandido ? '▲' : '▼';
+
+  hdr.appendChild(info);
+  hdr.appendChild(chv);
+  card.appendChild(hdr);
+
+  if (expandido) {
+    const grid = document.createElement('div');
+    grid.className = 'figuritas-grid';
+    for (let i = 1; i <= 20; i++) {
+      const cant = figuritas[key(cod, i)] || 0;
+      const btn = document.createElement('button');
+      btn.className = 'fig-btn' + (cant > 1 ? ' repetida' : cant === 1 ? ' tengo' : '');
+      btn.textContent = cant > 1 ? i + '\n×' + cant : String(i);
+      btn.title = 'Click: sumar | Click derecho: quitar';
+      btn.onclick = e => { e.stopPropagation(); sumar(cod, i); };
+      btn.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); quitar(cod, i); };
+      grid.appendChild(btn);
+    }
+    card.appendChild(grid);
+  }
+
+  return card;
+}
+
+function actualizarCard(cod) {
+  const viejo = document.getElementById('card-' + cod);
+  if (!viejo) return;
+  const equipo = GRUPOS.flatMap(g => g.equipos).find(e => e.cod === cod);
+  viejo.replaceWith(buildCard(equipo));
+  renderEstats();
+}
+
+function render() {
+  const contenedor = document.getElementById('contenedor');
+  contenedor.innerHTML = '';
+  GRUPOS.forEach(grupo => {
+    const lbl = document.createElement('div');
+    lbl.className = 'grupo-label';
+    lbl.textContent = grupo.nombre;
+    contenedor.appendChild(lbl);
+    const grid = document.createElement('div');
+    grid.className = 'grupo-grid';
+    grupo.equipos.forEach(eq => grid.appendChild(buildCard(eq)));
+    contenedor.appendChild(grid);
+  });
+  renderEstats();
+}
+
+function descargarTexto(contenido, nombre) {
+  const blob = new Blob([contenido], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function descargarRepetidas() {
+  const hoy = new Date().toLocaleDateString('es-AR');
+  const lineas = ['FIGURITAS REPETIDAS — Panini Mundial 2026', `Generado: ${hoy}`, ''];
+  let totalRep = 0;
+  GRUPOS.forEach(grupo => {
+    const lineasGrupo = [];
+    grupo.equipos.forEach(({ cod, nombre }) => {
+      const items = [];
+      for (let i = 1; i <= 20; i++) {
+        const c = figuritas[key(cod, i)] || 0;
+        if (c > 1) { items.push(`  ${cod}-${String(i).padStart(2,'0')}  (×${c}, sobran ${c-1})`); totalRep += c-1; }
+      }
+      if (items.length) { lineasGrupo.push(`${nombre} (${cod})`); lineasGrupo.push(...items); }
+    });
+    if (lineasGrupo.length) { lineas.push(`── ${grupo.nombre} ──`); lineas.push(...lineasGrupo); lineas.push(''); }
+  });
+  if (totalRep === 0) { alert('No tenés figuritas repetidas.'); return; }
+  lineas.splice(2, 0, `Total de copias sobrantes: ${totalRep}`);
+  descargarTexto(lineas.join('\n'), 'repetidas-mundial-2026.txt');
+}
+
+function descargarFaltantes() {
+  const hoy = new Date().toLocaleDateString('es-AR');
+  const lineas = ['FIGURITAS FALTANTES — Panini Mundial 2026', `Generado: ${hoy}`, ''];
+  let totalFalt = 0;
+  GRUPOS.forEach(grupo => {
+    const lineasGrupo = [];
+    grupo.equipos.forEach(({ cod, nombre }) => {
+      const items = [];
+      for (let i = 1; i <= 20; i++) {
+        if (!figuritas[key(cod, i)]) { items.push(`  ${cod}-${String(i).padStart(2,'0')}`); totalFalt++; }
+      }
+      if (items.length) { lineasGrupo.push(`${nombre} (${cod})  — faltan ${items.length}/20`); lineasGrupo.push(...items); }
+    });
+    if (lineasGrupo.length) { lineas.push(`── ${grupo.nombre} ──`); lineas.push(...lineasGrupo); lineas.push(''); }
+  });
+  if (totalFalt === 0) { alert('¡Álbum completo!'); return; }
+  lineas.splice(2, 0, `Total faltantes: ${totalFalt} de ${TOTAL}`);
+  descargarTexto(lineas.join('\n'), 'faltantes-mundial-2026.txt');
+}
+
+cargar();
+</script>
+</body>
+</html>
